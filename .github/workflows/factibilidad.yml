@@ -1,0 +1,59 @@
+# Etapa 0, pasos 2 a 5: ficha de cada proyecto, lectura de PDF (con OCR), detectores automáticos y trámite, sobre una muestra.
+# Se corre a pedido desde la pestaña Actions (y sola cuando cambia el script). Publica el informe en la issue "Informe de factibilidad"
+# y deja el detalle por proyecto y los textos extraídos como archivos de la corrida (se borran solos a los 30 días). No guarda PDF.
+name: Factibilidad (Etapa 0)
+on:
+  workflow_dispatch:
+    inputs:
+      muestra:
+        description: "Cantidad de proyectos de la muestra"
+        default: "50"
+  push:
+    branches: [main]
+    paths:
+      - "scripts/factibilidad.py"
+      - "scripts/congreso.py"
+      - ".github/workflows/factibilidad.yml"
+permissions:
+  contents: read
+  issues: write
+concurrency:
+  group: factibilidad
+  cancel-in-progress: false
+jobs:
+  muestra:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements.txt
+      - name: Instalar lectores de PDF y OCR en español
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq poppler-utils tesseract-ocr tesseract-ocr-spa
+      - name: Correr la muestra
+        run: python scripts/factibilidad.py --muestra "${{ github.event.inputs.muestra || '50' }}" --salida informe.md --carpeta resultados
+      - name: Guardar el detalle por proyecto
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: factibilidad-${{ github.run_id }}
+          path: resultados/
+          retention-days: 30
+      - name: Mostrar el informe en el resumen de la corrida
+        if: always()
+        run: test -f informe.md && cat informe.md >> "$GITHUB_STEP_SUMMARY" || echo "No se generó el informe" >> "$GITHUB_STEP_SUMMARY"
+      - name: Publicar el informe en la issue "Informe de factibilidad"
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          test -f informe.md || echo "La muestra no llegó a generar el informe. Ver la corrida: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}" > informe.md
+          TITULO="Informe de factibilidad"
+          NUM=$(gh issue list --state open --search "in:title \"$TITULO\"" --json number,title --jq ".[] | select(.title == \"$TITULO\") | .number" | head -n 1)
+          if [ -z "$NUM" ]; then
+            gh issue create --title "$TITULO" --body-file informe.md
+          else
+            gh issue comment "$NUM" --body-file informe.md
+          fi
