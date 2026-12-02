@@ -1,0 +1,7 @@
+# no se guardan PDF ni el sitio armado (docs/PLAN.md)
+*.pdf
+sitio/
+informe.md
+__pycache__/
+*.pyc
+.env

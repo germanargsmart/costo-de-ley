@@ -1,0 +1,44 @@
+# Etapa 0, paso 1: prueba si la API del Congreso del Perú responde desde los servidores de GitHub.
+# Corre sola cuando cambia la prueba y a pedido desde la pestaña Actions. Publica el resultado en la issue "Informe de factibilidad".
+name: Prueba de acceso al Congreso
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "scripts/prueba_acceso.py"
+      - ".github/workflows/prueba-acceso.yml"
+permissions:
+  contents: read
+  issues: write
+concurrency:
+  group: prueba-acceso
+  cancel-in-progress: false
+jobs:
+  prueba:
+    # misma máquina y versiones de acciones que Datina
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - name: Probar la API del Congreso
+        run: python scripts/prueba_acceso.py --salida informe.md
+      - name: Mostrar el informe en el resumen de la corrida
+        if: always()
+        run: test -f informe.md && cat informe.md >> "$GITHUB_STEP_SUMMARY" || echo "No se generó el informe" >> "$GITHUB_STEP_SUMMARY"
+      - name: Publicar el informe en la issue "Informe de factibilidad"
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          test -f informe.md || echo "La prueba no llegó a generar el informe. Ver la corrida: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}" > informe.md
+          TITULO="Informe de factibilidad"
+          NUM=$(gh issue list --state open --search "in:title \"$TITULO\"" --json number,title --jq ".[] | select(.title == \"$TITULO\") | .number" | head -n 1)
+          if [ -z "$NUM" ]; then
+            gh issue create --title "$TITULO" --body-file informe.md
+          else
+            gh issue comment "$NUM" --body-file informe.md
+          fi
