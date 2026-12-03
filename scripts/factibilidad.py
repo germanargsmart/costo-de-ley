@@ -77,18 +77,25 @@ def texto_pdf(ruta):
         return ""
 
 
+def tramos_ocr(paginas):
+    """Páginas a leer con OCR. En los PDF largos, el principio y el final: el análisis costo-beneficio suele estar al final."""
+    if paginas <= MAX_PAGINAS_OCR:
+        return [(1, max(paginas, 1))]
+    return [(1, 8), (paginas - (MAX_PAGINAS_OCR - 8) + 1, paginas)]
+
+
 def texto_ocr(ruta, paginas):
     if not shutil.which("tesseract"):
         return "", "sin tesseract"
-    ultimas = min(paginas, MAX_PAGINAS_OCR)
     with tempfile.TemporaryDirectory() as tmp:
-        subprocess.run(["pdftoppm", "-r", "200", "-gray", "-png", "-l", str(ultimas), ruta, os.path.join(tmp, "p")],
-                       capture_output=True, timeout=900)
+        for n, (desde, hasta) in enumerate(tramos_ocr(paginas)):
+            subprocess.run(["pdftoppm", "-r", "200", "-gray", "-png", "-f", str(desde), "-l", str(hasta), ruta,
+                            os.path.join(tmp, f"t{n}")], capture_output=True, timeout=900)
         partes = []
         for img in sorted(os.listdir(tmp)):
             r = subprocess.run(["tesseract", os.path.join(tmp, img), "-", "-l", "spa"], capture_output=True, timeout=300)
             partes.append(r.stdout.decode("utf-8", "replace"))
-        nota = "" if paginas <= MAX_PAGINAS_OCR else f"OCR de las primeras {MAX_PAGINAS_OCR} de {paginas} páginas"
+        nota = "" if paginas <= MAX_PAGINAS_OCR else f"OCR de las páginas 1 a 8 y de las últimas {MAX_PAGINAS_OCR - 8} de {paginas}"
         return "\n".join(partes), nota
 
 
@@ -188,13 +195,63 @@ def elegir_muestra(proyectos, n):
     return muestra
 
 
-def archivo_inicial(exp):
-    segs = exp.get("seguimientos") or []
-    iniciales = [s for s in segs if str(s.get("flagInicial")).lower() == "true"] or segs[-1:]
-    for s in iniciales:
+RE_DESC_PROYECTO = re.compile(r"^\s*P\.?\s?L\b|PROYECTO|PROPOSICI|PROPUESTA|EXPEDIENTE", re.I)
+RE_DESC_EXCLUIR = re.compile(r"OFICIO|DECRETO|TS_|VOTACI|ASISTENCIA|DICTAMEN|AUT[OÓ]GRAFA|^\s*\d+-LEY", re.I)
+RE_MARCAS_PROYECTO = re.compile(r"EXPOSICI[ÓO]N\s+DE\s+MOTIVOS|F[ÓO]RMULA\s+LEGAL|Art[íi]culo\s+1[\.°º]?\s", re.I)
+MAX_CANDIDATOS = 4
+
+
+def candidatos_iniciales(exp):
+    """Archivos de la etapa de presentación (antes del primer dictamen), del más probable al menos probable.
+
+    El primer archivo no siempre es el proyecto: a veces es el oficio de remisión, la nota de actualización de un proyecto
+    del período anterior o el oficio de Diputados al Senado. Por eso se ordenan por su descripción."""
+    segs = list(reversed(exp.get("seguimientos") or []))  # del más viejo al más nuevo
+    archivos = []
+    for s in segs:
+        if "DICTAMEN" in (s.get("desEstado") or "").upper():
+            break
         for a in s.get("archivos") or []:
-            return a.get("proyectoArchivoId")
-    return None
+            archivos.append((a.get("proyectoArchivoId"), a.get("descripcion") or "", s.get("desEstado") or ""))
+    for a in exp.get("documentosAnexos") or []:
+        ident = a.get("proyectoArchivoId") or a.get("archivoId")
+        if ident:
+            archivos.append((ident, a.get("descripcion") or a.get("desDocumento") or "", "anexo"))
+
+    def prioridad(item):
+        desc = item[1]
+        if RE_DESC_EXCLUIR.search(desc):
+            return 2
+        return 0 if RE_DESC_PROYECTO.search(desc) else 1
+
+    vistos, ordenados = set(), []
+    for item in sorted(archivos, key=prioridad):  # sorted es estable: dentro de cada prioridad, del más viejo al más nuevo
+        if item[0] and item[0] not in vistos:
+            vistos.add(item[0])
+            ordenados.append(item)
+    return ordenados
+
+
+def leer_proyecto(exp, sin_ocr=False):
+    """Prueba los candidatos y se queda con el que tiene el texto del proyecto. Devuelve (documento, texto, probados)."""
+    mejor, mejor_texto, mejor_puntaje, probados = None, "", -1, []
+    for ident, desc, etapa in candidatos_iniciales(exp)[:MAX_CANDIDATOS]:
+        doc = leer_documento(ident, sin_ocr)
+        texto = doc.pop("texto")
+        doc["descripcion"] = desc
+        doc["etapa"] = etapa
+        marcas = bool(RE_MARCAS_PROYECTO.search(texto)) if doc["legible"] else False
+        acb = bool(RE_TITULO_ACB.search(texto)) if doc["legible"] else False
+        puntaje = (2 if acb else 0) + (2 if marcas else 0) + (1 if doc["legible"] else 0)
+        probados.append({"archivo_id": ident, "descripcion": desc, "metodo": doc["metodo"], "puntaje": puntaje})
+        if puntaje > mejor_puntaje or (puntaje == mejor_puntaje and len(texto) > len(mejor_texto)):
+            mejor, mejor_texto, mejor_puntaje = doc, texto, puntaje
+        if puntaje >= 4:  # trae texto de proyecto y sección de costo-beneficio: no hace falta seguir
+            break
+    return mejor, mejor_texto, probados
+
+
+RE_RESOLUCION = re.compile(r"RESOLUCI[ÓO]N\s+LEGISLATIVA", re.I)
 
 
 def archivo_dictamen(exp):
@@ -240,11 +297,11 @@ def main():
             continue
         exp = d.get("data", {})
         reg["seguimientos"] = len(exp.get("seguimientos") or [])
-        # Pasos 3 y 4: PDF inicial, legibilidad y detectores
-        ini = archivo_inicial(exp)
-        if ini:
-            doc = leer_documento(ini, args.sin_ocr)
-            texto = doc.pop("texto")
+        reg["tipo"] = "resolución legislativa" if RE_RESOLUCION.search(p.get("titulo") or "") else "ley"
+        # Pasos 3 y 4: documento del proyecto (no el oficio), legibilidad y detectores
+        doc, texto, probados = leer_proyecto(exp, args.sin_ocr)
+        reg["candidatos_probados"] = probados
+        if doc:
             reg["inicial"] = doc
             if doc["legible"]:
                 reg["inicial"].update(detectores(texto))
@@ -295,6 +352,15 @@ def main():
           f"- Dice \"con cargo al presupuesto institucional\": {pct(det('cargo_presupuesto_institucional'), len(legibles))}",
           f"- Menciona cifras en soles: {pct(det('cifras_en_soles'), len(legibles))}",
           f"- Menciona \"fuente de financiamiento\": {pct(det('menciona_fuente_financiamiento'), len(legibles))}", "",
+          "Sección de costo-beneficio detectada, por grupo:", ""]
+    grupos = collections.defaultdict(list)
+    for r in legibles:
+        prop = "Poder Ejecutivo" if "EJECUTIVO" in (r.get("desProponente") or "").upper() else "Congreso y otros"
+        grupos[f"{prop}, {r.get('tipo', 'ley')}"].append(r)
+    for g, rs in sorted(grupos.items()):
+        L.append(f"- {g}: {pct(sum(1 for r in rs if r['inicial'].get('seccion_detectada')), len(rs))}")
+    elegidos_no_primero = sum(1 for r in registros if len(r.get("candidatos_probados") or []) > 1)
+    L += ["", f"Proyectos en los que se probó más de un archivo hasta encontrar el texto del proyecto: {elegidos_no_primero}.", "",
           "### Paso 5. Trámite y dictámenes", "",
           f"- Proyectos del período 2026-2031: Diputados {len(listas['D'])}, Senado {len(listas['S'])}.",
           f"- Proyectos que avanzan (dictamen, agenda, remitidos, aprobados o publicados): {len(avanzan)}, "
@@ -313,6 +379,22 @@ def main():
     with open(args.salida, "w", encoding="utf-8", newline="\n") as f:
         f.write("\n".join(L) + "\n")
     print("\n".join(L))
+
+    # Lista para el control a mano del autor: 10 proyectos legibles al azar, con lo que marcó cada detector
+    control = random.Random(SEMILLA + 1).sample(legibles, min(10, len(legibles)))
+    C = ["Control a mano de los detectores. Para cada proyecto, abrí el PDF y marcá la casilla si el detector acertó.",
+         "Si no acertó, dejala sin marcar y comentá cuál. No hace falta leer todo el PDF: basta con buscar la sección "
+         "\"análisis costo-beneficio\" (suele estar al final de la exposición de motivos).", ""]
+    si_no = lambda v: "sí" if v else "no"
+    for r in control:
+        d = r["inicial"]
+        C += [f"### {r['proyectoLey']} ({r.get('desProponente')})", f"[PDF oficial]({c.url_archivo(d['archivo_id'])}), "
+              f"{d.get('paginas')} páginas, leído con {d['metodo']}", "",
+              f"- [ ] Trae sección de costo-beneficio: **{si_no(d.get('seccion_detectada'))}**",
+              f"- [ ] Usa la fórmula \"no irroga gasto\" o equivalente: **{si_no(d.get('formula_no_gasto'))}**",
+              f"- [ ] Menciona cifras en soles: **{si_no(d.get('cifras_en_soles'))}**", ""]
+    with open(os.path.join(args.carpeta, "control.md"), "w", encoding="utf-8", newline="\n") as f:
+        f.write("\n".join(C) + "\n")
     raise SystemExit(0 if len(con_ficha) >= 0.9 * n else 1)
 
 
