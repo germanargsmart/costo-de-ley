@@ -195,7 +195,7 @@ def elegir_muestra(proyectos, n):
     return muestra
 
 
-RE_DESC_PROYECTO = re.compile(r"^\s*P\.?\s?L\b|PROYECTO|PROPOSICI|PROPUESTA|EXPEDIENTE", re.I)
+RE_DESC_PROYECTO = re.compile(r"^\s*P\.?\s?R?L\b|PROYECTO|PROPOSICI|PROPUESTA|EXPEDIENTE|MOTIVOS|EXPO\b", re.I)
 RE_DESC_EXCLUIR = re.compile(r"OFICIO|DECRETO|TS_|VOTACI|ASISTENCIA|DICTAMEN|AUT[OÓ]GRAFA|^\s*\d+-LEY", re.I)
 RE_MARCAS_PROYECTO = re.compile(r"EXPOSICI[ÓO]N\s+DE\s+MOTIVOS|F[ÓO]RMULA\s+LEGAL|Art[íi]culo\s+1[\.°º]?\s", re.I)
 MAX_CANDIDATOS = 4
