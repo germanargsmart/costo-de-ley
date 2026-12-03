@@ -20,7 +20,16 @@ Para que el monitor sea neutral, mide cada proyecto con las reglas del Congreso 
 - **Art. 106 del Reglamento de la Cámara de Diputados (2026), verificado en el texto.** Cada proposición debe ponderar su impacto con un análisis costo-beneficio. Ese análisis tiene que incluir actores y grupos afectados, efectos monetarios y no monetarios, impacto económico y, cuando corresponda, impacto presupuestal y ambiental. Los dictámenes deben incluir lo mismo.
 - **Art. 107 a) del mismo reglamento:** las proposiciones de los diputados no pueden crear ni aumentar gasto público.
 - **Sentencia del TC 00018-2023-PI/TC (16/06/2026):** si un proyecto de congresista aumenta el gasto, debe identificar la fuente de financiamiento en su análisis costo-beneficio. Además, la comisión debe pedir un informe de sostenibilidad fiscal al Ejecutivo antes de dictaminar.
-- **El Reglamento del Senado y la guía de costo-beneficio del Congreso no se pudieron leer** (la guía devolvió error 404). Se verifican en la Etapa 0.
+- **Reglamento del Senado (Resolución Legislativa 006-2025-2026-CR), verificado en el texto el 2/12/2026:**
+  - el art. 109 pide para las proposiciones solo sumilla, problema y exposición de motivos, y texto normativo. **No exige análisis costo-beneficio en la proposición**;
+  - el art. 140 f) sí lo exige **en los dictámenes**, con el mismo contenido que el art. 106 de Diputados.
+
+  En consecuencia, la pauta se aplica a las proposiciones de Diputados y a los dictámenes de las dos cámaras. Para una proposición del Senado, el análisis de la proposición queda "no exigido".
+- **Guía para la aplicación del análisis costo-beneficio** (Oficina de Calidad Legislativa, noviembre de 2024, leída). URL: `https://www3.congreso.gob.pe/Docs/calidadlegislativa/files/instrumentos_metodologicos/guia_para_aplicación__analisis_costo_beneficio.pdf`.
+  - Pide dos matrices: una de problema, actores, objetivos, alternativas e indicadores, y otra de costos y beneficios, monetarios y no monetarios, por actor.
+  - Su Anexo II trae una lista de verificación de 8 ítems por sí o no.
+  - Ningún ítem pide costo fiscal ni fuente de financiamiento. Esos dos criterios los agrega la pauta, desde el art. 106 y el TC.
+  - Fue escrita para el reglamento de cámara única. No se encontró una versión bicameral.
 
 **Pauta de calificación (borrador; se acuerda con vos en la Etapa 2):**
 
@@ -101,8 +110,12 @@ Cada etapa trae una parte para vos y un bloque "Para la sesión de Claude", para
 3. **PDF:** qué parte son escaneos y si la lectura de texto (OCR) los resuelve.
 4. **Detección automática:** sobre 50 proyectos, comparo lo que marcan los detectores (sección presente, fórmula "no irroga gasto", cifras en soles) con lo que dice el texto. Vos controlás 10 de esos casos al azar. Hace falta acertar en al menos el 95% de los casos antes de mandar cualquier cifra a periodistas.
 5. **Trámite:** confirmar el ritmo de proyectos que avanzan (hoy unos 5 por semana) y si los dictámenes se pueden leer.
-6. **Normas:** el Reglamento del Senado y la guía de costo-beneficio del Congreso.
-7. **MEF:** dónde publica sus estimaciones de costo y si son proyecto por proyecto.
+6. **Normas:** el Reglamento del Senado y la guía de costo-beneficio del Congreso. **Hecho el 2/12/2026:** ver "La vara".
+7. **MEF:** dónde publica sus estimaciones de costo y si son proyecto por proyecto. **Hecho el 2/12/2026, sin tabla:**
+   - Ni el MEF ni el Consejo Fiscal publican una tabla descargable de costos por proyecto o por ley.
+   - El MEF opina sobre algunos proyectos con oficios en PDF que el Congreso aloja en el mismo servicio de archivos. Se usan como señal (si existe la opinión, su fecha y su conclusión), no como cifra.
+   - El anexo de la Nota de Discusión 01-2025 del Consejo Fiscal lista 229 leyes (2021 a octubre de 2025) con impacto fiscal adverso y su forma de aprobación (regular, insistencia o allanamiento), sin montos.
+   - Para la Etapa 3, el costo oficial va a salir de documentos sueltos, no de una base.
 
 **Para la sesión de Claude:**
 - **Leer primero:** el plan, el benchmark, el anexo técnico y el CLAUDE.md de Datina.
@@ -190,7 +203,7 @@ Cada etapa trae una parte para vos y un bloque "Para la sesión de Claude", para
   - `/dictamen/lista-con-filtro` y `/proyecto-ley/periodo/{t}/parlamentario/{e}`.
 - **Reglamentos:**
   - Diputados: `https://bicameral.congreso.gob.pe/wp-content/uploads/2026/07/Reglamento-de-la-Camara-de-Diputados.pdf`. Parte del texto sale con la codificación de letras corrida: hay que extraerlo con pdftotext y revisar.
-  - Senado: URL no encontrada.
+  - Senado: `https://bicameral.congreso.gob.pe/wp-content/uploads/2026/07/Reglamento-del-Senado-de-la-Republica.pdf`. Tiene el mismo problema de codificación.
 - **PDF:** en la muestra de dos proyectos hubo un escaneo y uno con texto. OCR con Tesseract en español, en las Actions del repositorio público.
 - **Sitio:** Python con Jinja2 en Actions, publicado con `actions/deploy-pages`. Datos en JSON o CSV partidos por mes, con la versión de cada proyecto.
 - **IA:** Message Batches con salida estructurada. Los resultados se guardan según el texto y la versión de la pauta. Las citas se controlan comparando con el texto, sin usar la función de citas de la API.
